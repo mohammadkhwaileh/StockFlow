@@ -1,0 +1,686 @@
+@if (ready) {
+  <div class="shell" [attr.data-state]="revision()">
+    <aside>
+      <div class="logo"><span [innerHTML]="icon('Layers')"></span>StockFlow</div>
+      <p class="micro">{{ t("Workspace") }}</p>
+      @for (n of nav; track n[0]) {
+        <button [class.active]="page() === n[0]" (click)="go(n[0])">
+          <i [innerHTML]="icon(n[1])"></i>{{ t(n[0]) }}
+        </button>
+      }
+      <div class="asideEnd">
+        <button (click)="open('Switch account')">
+          <i [innerHTML]="icon('Users')"></i>{{ t("Switch account") }}
+        </button>
+        <div class="account">
+          <b>{{ me().name.slice(0, 1) }}</b>
+          <div>
+            {{ me().name }}<small>{{ t(role) }}</small>
+          </div>
+        </div>
+      </div>
+    </aside>
+    <section class="stage">
+      <header>
+        <div class="crumb">
+          <i [innerHTML]="icon('PanelsTopLeft')"></i>{{ t("Workspace") }} &nbsp; / &nbsp; <b>{{ title }}</b>
+        </div>
+        <div class="tools">
+          <span class="status"><em [class.off]="!live()"></em>{{ t(live() ? "Live" : "Local") }}</span>
+          <button (click)="translate()">{{ lang ? "EN" : "عربي" }}</button>
+          <button aria-label="Theme" (click)="theme()">
+            <i [innerHTML]="icon(dark() ? 'Sun' : 'Moon')"></i>
+          </button>
+          <button aria-label="Refresh" (click)="reload()"><i [innerHTML]="icon('RefreshCw')"></i></button>
+          <button aria-label="Account" (click)="open('Switch account')" class="avatar">
+            {{ me().name[0] }}
+          </button>
+        </div>
+      </header>
+      @if (err() && !modal()) {
+        <p class="error" role="alert">{{ t(err()) }}</p>
+      }
+      <main>
+        <div class="row">
+          <div>
+            <h1>{{ title }}</h1>
+            <p>{{ t("Manage stock, orders and cash flow") }}</p>
+          </div>
+          <div class="actions">
+            <select aria-label="Warehouse" [(ngModel)]="warehouse">
+              <option [ngValue]="0">{{ t("All locations") }}</option>
+              @for (h of hubs; track h.id) {
+                <option [ngValue]="h.id">{{ h.name }}</option>
+              }
+            </select>
+            @if (ops) {
+              <button (click)="start('Purchase')">+ {{ t("Purchase") }}</button>
+            }
+            @if (sales) {
+              <button class="primary" (click)="start('Sale')">+ {{ t("New sale") }}</button>
+            }
+          </div>
+        </div>
+        @if (page() === "Overview" || page() === "Reports") {
+          <div class="metrics">
+            @for (k of kpis; track k[0]; let j = $index) {
+              <div class="metric">
+                <div class="row">
+                  <span>{{ t(k[0] + "") }}</span
+                  ><i [innerHTML]="icon(k[2] + '')"></i>
+                </div>
+                <strong dir="ltr">{{ k[1] }}</strong
+                ><small>{{ k[3] }}</small>
+              </div>
+            }
+          </div>
+          <section class="split">
+            <div class="card graph">
+              <div class="row">
+                <h2>{{ t("Sales performance") }}</h2>
+                <select aria-label="Period" [(ngModel)]="period">
+                  @for (d of [7, 14, 30]; track d) {
+                    <option [ngValue]="d">{{ d }} {{ t("days") }}</option>
+                  }
+                </select>
+              </div>
+              @let pts = plot;
+              <div class="actions mt-4">
+                <span class="dot">{{ t("Net sales") }}</span
+                ><span class="dot blue">{{ t("Gross profit") }}</span>
+              </div>
+              <svg class="plot" viewBox="0 0 600 214" role="img" aria-label="Net sales and profit">
+                <defs>
+                  <linearGradient id="wash" x1="0" x2="0" y1="0" y2="1">
+                    <stop stop-color="#19bf90" stop-opacity=".26" />
+                    <stop offset="1" stop-color="#19bf90" stop-opacity="0" />
+                  </linearGradient>
+                </defs>
+                @for (y of [20, 60, 100, 140, 180]; track y) {
+                  <path [attr.d]="'M10 ' + y + ' H590'" stroke="var(--line)" stroke-dasharray="4 4" />
+                }
+                <path [attr.d]="line(pts, 'a') + ' L590,180 L10,180Z'" fill="url(#wash)" />
+                <path
+                  class="draw"
+                  [attr.d]="line(pts, 'a')"
+                  fill="none"
+                  stroke="#0ebb87"
+                  stroke-width="3.5"
+                />
+                <path class="draw" [attr.d]="line(pts, 'b')" fill="none" stroke="#7284ee" stroke-width="3" />
+                @for (p of pts; track p.date; let j = $index) {
+                  <circle
+                    [attr.cx]="p.x"
+                    [attr.cy]="p.a"
+                    r="4"
+                    fill="#0cba87"
+                    stroke="white"
+                    (mouseenter)="focus = j"
+                    (click)="focus = j"
+                  >
+                    <title>{{ p.date }} · {{ money(p.sales) }}</title>
+                  </circle>
+                  @if (j % (period === 7 ? 1 : period === 14 ? 2 : 5) === 0) {
+                    <text [attr.x]="p.x" y="207" fill="var(--muted)" font-size="12" text-anchor="middle">
+                      {{ p.date.slice(8) }}
+                    </text>
+                  }
+                }
+              </svg>
+              @let pt = pts[focus] || pts[0];
+              ><small
+                >{{ pt.date }} · {{ t("Net sales") }} {{ money(pt.sales) }} · {{ t("Gross profit") }}
+                {{ money(pt.profit) }}</small
+              >
+            </div>
+            <div class="card">
+              <div class="row">
+                <h2>{{ t("Stock by location") }}</h2>
+                <i [innerHTML]="icon('Warehouse')"></i>
+              </div>
+              @for (h of hubs; track h.id) {
+                <button class="hub" (click)="warehouse = h.id; go('Products')">
+                  <div class="row">
+                    <b>{{ h.name }}</b
+                    ><span>{{ qty(0, h.id) }} {{ t("units") }}</span>
+                  </div>
+                  <div class="rail">
+                    <div [style.width.%]="(100 * qty(0, h.id)) / (qty(0, 0) || 1)"></div>
+                  </div>
+                </button>
+              }
+              <button class="compact mt-4" (click)="go('Warehouses')">{{ t("Warehouses") }} ↗</button>
+            </div>
+          </section>
+          @if (low.length) {
+            <div class="card">
+              <h2>{{ t("Low stock") }}</h2>
+              @for (v of low; track $index) {
+                <div class="row mt-3">
+                  <b>{{ name(items, v.productId) }}</b
+                  ><span>{{ name(hubs, v.warehouseId) }}</span
+                  ><span class="tag warn">{{ v.units }} {{ t("units") }}</span>
+                  @if (ops) {
+                    <button (click)="start('Purchase', product(v.productId), v.warehouseId)">
+                      {{ t("Restock") }}
+                    </button>
+                  }
+                </div>
+              }
+            </div>
+          }
+        }
+        @if (page() === "Products") {
+          <div class="row">
+            <input type="search" placeholder="SKU / Product" [(ngModel)]="search" /><select
+              aria-label="Category"
+              [(ngModel)]="category"
+            >
+              @for (c of categories; track c) {
+                <option [value]="c">{{ t(c) }}</option>
+              }
+            </select>
+            @if (ops) {
+              <button (click)="open('Product', { action: 'Product', minimum: 5 })">
+                + {{ t("Product") }}
+              </button>
+            }
+          </div>
+          <div class="tableBox">
+            <table>
+              <thead>
+                <tr>
+                  @for (h of ["Product", "Category", "Cost", "Price", "Units", "Actions"]; track h) {
+                    <th>{{ t(h) }}</th>
+                  }
+                </tr>
+              </thead>
+              <tbody>
+                @for (p of matched; track p.id) {
+                  <tr>
+                    <td>
+                      <b>{{ p.name }}</b
+                      ><small>{{ p.sku }}</small>
+                    </td>
+                    <td>{{ p.category }}</td>
+                    <td>{{ money(p.cost) }}</td>
+                    <td>{{ money(p.price) }}</td>
+                    <td>
+                      <span class="tag" [class.warn]="qty(p.id) <= p.minimum">{{ qty(p.id) }}</span>
+                    </td>
+                    <td class="actions">
+                      <button (click)="label(p)" aria-label="Barcode">
+                        <i [innerHTML]="icon('Barcode')"></i>
+                      </button>
+                      @if (ops) {
+                        <button
+                          (click)="
+                            open('Product', {
+                              action: 'Product',
+                              name: p.name,
+                              id: p.id,
+                              detail: p.sku,
+                              kind: p.category,
+                              cost: p.cost,
+                              price: p.price,
+                              minimum: p.minimum,
+                            })
+                          "
+                        >
+                          {{ t("Edit") }}</button
+                        ><button (click)="start('Transfer', p)">{{ t("Transfer") }}</button>
+                      }
+                      @if (sales) {
+                        <button (click)="start('Sale', p)">{{ t("Sale") }}</button>
+                      }
+                    </td>
+                  </tr>
+                } @empty {
+                  <tr>
+                    <td>{{ t("No matches") }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+        @if (page() === "Warehouses") {
+          <div class="actions">
+            @if (admin) {
+              <button (click)="open('Warehouse', { action: 'Warehouse' })">+ {{ t("Warehouse") }}</button>
+            }
+            @if (ops) {
+              <button (click)="start('Transfer')">{{ t("Transfer") }}</button>
+            }
+          </div>
+          <div class="cards">
+            @for (h of hubs; track h.id) {
+              <div class="card">
+                <div class="row">
+                  <i class="tile" [innerHTML]="icon('Warehouse')"></i><span>{{ h.branch }}</span>
+                </div>
+                <h2 class="mt-4">{{ h.name }}</h2>
+                <p>{{ qty(0, h.id) }} {{ t("units") }}</p>
+                <button class="mt-4" (click)="warehouse = h.id; go('Products')">{{ t("Products") }}</button>
+              </div>
+            }
+          </div>
+        }
+        @if (page() === "Contacts" || page() === "Team") {
+          @let team = page() === "Team";
+          <button
+            (click)="
+              team
+                ? open('User', { action: 'User', kind: 'Sales' })
+                : open('Contact', { action: 'Contact', kind: sales ? 'Customer' : 'Supplier' })
+            "
+          >
+            + {{ t(team ? "User" : "Contact") }}
+          </button>
+          <div class="cards">
+            @for (c of team ? db.users : db.contacts; track c.id) {
+              <div class="card">
+                <span class="tag">{{ t(c.role || c.kind) }}</span>
+                <h2 class="mt-3">{{ c.name }}</h2>
+                <p>{{ c.login || c.phone }}</p>
+                @if (team && c.role !== "Admin") {
+                  <button class="mt-3" (click)="send({ action: 'Toggle', id: c.id })">
+                    {{ t(c.active ? "Disable" : "Enable") }}
+                  </button>
+                }
+              </div>
+            }
+          </div>
+        }
+        @if (page() === "Audit log") {
+          <div class="tableBox">
+            <table>
+              <tbody>
+                @for (a of db.audit; track a.id) {
+                  <tr>
+                    <td>{{ a.created | date: "medium" }}</td>
+                    <td>{{ a.actor }}</td>
+                    <td>{{ t(a.action) }}</td>
+                    <td>#{{ a.reference }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+        @if (["Overview", "Invoices", "Reports"].includes(page())) {
+          <div class="tableBox">
+            <div class="row">
+              <h2>{{ t(page() === "Overview" ? "Recent activity" : "Invoices") }}</h2>
+              @if (page() === "Overview") {
+                <button class="compact" (click)="go('Invoices')">{{ t("View all") }} ↗</button>
+              } @else {
+                <div class="actions noPrint">
+                  @if (page() === "Invoices") {
+                    <input type="search" placeholder="ID / Product" [(ngModel)]="search" /><select
+                      aria-label="Kind"
+                      [(ngModel)]="kind"
+                    >
+                      @for (k of ["All", "Sale", "Purchase", "Return", "Transfer"]; track k) {
+                        <option [value]="k">{{ t(k) }}</option>
+                      }
+                    </select>
+                  }
+                  <button (click)="export()">Excel</button><button (click)="print()">PDF</button>
+                </div>
+              }
+            </div>
+            <table>
+              <thead>
+                <tr>
+                  @for (h of ["Invoice", "Product", "Type", "Units", "Total", "Status", "Actions"]; track h) {
+                    <th>{{ t(h) }}</th>
+                  }
+                </tr>
+              </thead>
+              <tbody>
+                @for (
+                  v of page() === "Overview" ? invoices.slice(0, 6) : page() === "Reports" ? current : bills;
+                  track v.id
+                ) {
+                  <tr>
+                    <td>
+                      <b>#SF-{{ v.id }}</b
+                      ><small>{{ v.created | date: "MMM d, y" }}</small>
+                    </td>
+                    <td>
+                      {{ name(items, v.productId) }}<small>{{ name(hubs, v.warehouseId) }}</small>
+                    </td>
+                    <td>{{ t(v.kind) }}</td>
+                    <td>{{ v.units }}</td>
+                    <td>{{ money(v.total) }}</td>
+                    <td>
+                      <span class="tag" [class.warn]="v.paid < v.total">{{
+                        t(v.paid < v.total ? "Due" : "Settled")
+                      }}</span>
+                    </td>
+                    <td>
+                      <button (click)="open('Invoice', {}, v)">{{ t("View") }}</button>
+                    </td>
+                  </tr>
+                } @empty {
+                  <tr>
+                    <td>{{ t("No matches") }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+        @if (page() === "Simulator") {
+          <section class="sim card">
+            <div class="row">
+              <div>
+                <span class="micro">{{ t("SCENARIO LAB") }}</span>
+                <h2>{{ t("Transfer simulator") }}</h2>
+              </div>
+              <span class="tag">{{ t("Preview only") }}</span>
+            </div>
+            <div class="simControls">
+              <label
+                >{{ t("Product")
+                }}<select [(ngModel)]="simProduct" (ngModelChange)="resetSim()">
+                  @for (p of items; track p.id) {
+                    <option [ngValue]="p.id">{{ p.name }}</option>
+                  }
+                </select></label
+              >
+              <label
+                >{{ t("From")
+                }}<select [(ngModel)]="origin" (ngModelChange)="resetSim()">
+                  @for (h of hubs; track h.id) {
+                    <option [ngValue]="h.id">{{ h.name }}</option>
+                  }
+                </select></label
+              >
+              <label
+                >{{ t("Destination")
+                }}<select [(ngModel)]="dest" (ngModelChange)="resetSim()">
+                  @for (h of hubs; track h.id) {
+                    <option [ngValue]="h.id">{{ h.name }}</option>
+                  }
+                </select></label
+              >
+            </div>
+            <div class="lane" dir="ltr">
+              @for (id of [origin, dest]; track $index; let j = $index) {
+                <div class="depot">
+                  <i [innerHTML]="icon('Warehouse')"></i>
+                  <h3>{{ name(hubs, id) }}</h3>
+                  <strong>{{ qty(simProduct, id) + (j ? 1 : -1) * moved() }}</strong>
+                  <div class="pallet">
+                    @for (k of crates; track k) {
+                      <span
+                        [class.lit]="
+                          k <=
+                          ((qty(simProduct, id) + (j ? 1 : -1) * moved()) * 24) /
+                            (qty(simProduct, origin) + qty(simProduct, dest) || 1)
+                        "
+                      ></span>
+                    }
+                  </div>
+                </div>
+                @if (!j) {
+                  <div class="road">
+                    <div class="truck" [style.left.%]="progress()"><i [innerHTML]="icon('Truck')"></i></div>
+                    <small>{{ moved() }} / {{ batch }}</small>
+                  </div>
+                }
+              }
+            </div>
+            <div class="row">
+              <label
+                >{{ t("Units") }} · {{ batch
+                }}<input
+                  type="range"
+                  min="1"
+                  [max]="qty(simProduct, origin) || 1"
+                  [(ngModel)]="batch"
+                  (ngModelChange)="resetSim(false)"
+              /></label>
+              <div class="actions">
+                <button (click)="resetSim()">{{ t("Reset") }}</button>
+                <button class="primary" [disabled]="!canSim" (click)="play()">
+                  <i [innerHTML]="icon('Play')"></i>{{ t("Simulate") }}
+                </button>
+                @if (ops && progress() === 100 && canSim) {
+                  <button
+                    (click)="
+                      open('Transfer', {
+                        action: 'Transfer',
+                        productId: simProduct,
+                        warehouseId: origin,
+                        destination: dest,
+                        units: +batch,
+                      })
+                    "
+                  >
+                    {{ t("Review transfer") }}
+                  </button>
+                }
+              </div>
+            </div>
+            <p>{{ t("Stock changes only after you confirm a transfer.") }}</p>
+          </section>
+        }
+      </main>
+    </section>
+  </div>
+}
+@if (modal() || !ready) {
+  <div class="shade" (click)="ready && close()">
+    <section role="dialog" aria-modal="true" class="dialog" (click)="$event.stopPropagation()">
+      <div class="row">
+        <h2>{{ t(modal() || "StockFlow") }}</h2>
+        @if (ready) {
+          <button aria-label="Close" (click)="close()">×</button>
+        }
+      </div>
+      @if (modal() === "Switch account" || !ready) {
+        <p>{{ t("Explore with a demo account") }}</p>
+        @for (a of accounts; track a[0]) {
+          <button class="pick" (click)="login(a[0], demo)" [disabled]="busy()">
+            <b>{{ t(a[1]) }}</b> <small>{{ a[0] }}</small>
+          </button>
+        }
+        <form (ngSubmit)="login(loginName, pass)">
+          <label
+            >{{ t("Username") }}<input name="login" [(ngModel)]="loginName" autocomplete="username" /></label
+          ><label
+            >{{ t("Password")
+            }}<input name="password" type="password" [(ngModel)]="pass" autocomplete="current-password"
+          /></label>
+          <button class="primary" [disabled]="busy()">{{ t("Sign in") }}</button>
+          @if (ready) {
+            <button type="button" (click)="logout()">{{ t("Sign out") }}</button>
+          }
+        </form>
+      } @else {
+        @if (modal() === "Product label") {
+          <h3>{{ selected.name }}</h3>
+          <img class="max-w-full" [src]="codeURL" alt="Barcode" /><img [src]="skuURL" alt="QR" /><button
+            (click)="print()"
+          >
+            PDF
+          </button>
+        } @else if (modal() === "Invoice") {
+          @let v = selected;
+          <h2>StockFlow · #SF-{{ v.id }}</h2>
+          <p>{{ v.created | date: "medium" }} · {{ t(v.kind) }}</p>
+          <br />
+          <p>
+            {{ name(hubs, v.warehouseId) }} →
+            {{ v.destination ? name(hubs, v.destination) : name(db.contacts, v.contactId) }}
+          </p>
+          <div class="row my-4">
+            <b>{{ name(items, v.productId) }} × {{ v.units }}</b
+            ><strong>{{ money(v.total) }}</strong>
+          </div>
+          <p>{{ t("Paid") }} {{ money(v.paid) }} · {{ t("Due") }} {{ money(v.total - v.paid) }}</p>
+          @for (pay of db.payments; track pay.id) {
+            @if (pay.invoiceId === v.id) {
+              <small>{{ pay.created | date: "medium" }} · {{ money(pay.amount) }}</small>
+            }
+          }
+          <div class="actions mt-4">
+            <button (click)="print()">PDF</button>
+            @if ((v.kind === "Sale" && sales) || (v.kind === "Purchase" && ops)) {
+              @if (v.total > v.paid) {
+                <button (click)="open('Pay', { action: 'Pay', id: v.id, paid: v.total - v.paid })">
+                  {{ t("Pay") }}
+                </button>
+              } @else {
+                <button (click)="open('Return', { action: 'Return', id: v.id, units: 1 })">
+                  {{ t("Return") }}
+                </button>
+              }
+            }
+          </div>
+        } @else {
+          <form (ngSubmit)="send()">
+            @if (["Sale", "Purchase", "Transfer"].includes(modal())) {
+              <label
+                >{{ t("Product")
+                }}<select name="product" [(ngModel)]="form.productId">
+                  @for (p of items; track p.id) {
+                    <option [ngValue]="p.id">{{ p.name }}</option>
+                  }
+                </select></label
+              >
+              <label
+                >{{ t("Warehouse")
+                }}<select name="hub" [(ngModel)]="form.warehouseId">
+                  @for (h of hubs; track h.id) {
+                    <option [ngValue]="h.id">{{ h.name }}</option>
+                  }
+                </select></label
+              >
+              @if (modal() === "Transfer") {
+                <label
+                  >{{ t("Destination")
+                  }}<select name="dest" [(ngModel)]="form.destination">
+                    @for (h of hubs; track h.id) {
+                      <option [ngValue]="h.id">{{ h.name }}</option>
+                    }
+                  </select></label
+                >
+              } @else {
+                <label
+                  >{{ t("Contact")
+                  }}<select name="contact" [(ngModel)]="form.contactId">
+                    @for (c of db.contacts; track c.id) {
+                      @if (c.kind === (modal() === "Sale" ? "Customer" : "Supplier")) {
+                        <option [ngValue]="c.id">{{ c.name }}</option>
+                      }
+                    }
+                  </select></label
+                >
+              }
+              <label
+                >{{ t("Units")
+                }}<input type="number" min="1" max="10000" name="units" [(ngModel)]="form.units"
+              /></label>
+              <div class="card projection">
+                <div class="row">
+                  <b>{{ t("Stock preview") }}</b
+                  ><strong dir="ltr">{{ qty(form.productId, form.warehouseId) }} → {{ preview }}</strong>
+                </div>
+                <div class="rail">
+                  <div
+                    [style.width.%]="(100 * preview) / (preview + qty(form.productId, form.warehouseId) || 1)"
+                  ></div>
+                </div>
+                @if (modal() === "Transfer") {
+                  <p>
+                    {{ t("Destination") }} · {{ qty(form.productId, form.destination) }} →
+                    {{ qty(form.productId, form.destination) + form.units }}
+                  </p>
+                } @else {
+                  <div class="row mt-4">
+                    <span>{{ t("Total") }} {{ money(due) }}</span
+                    ><button type="button" (click)="form.paid = due">{{ t("Pay in full") }}</button>
+                  </div>
+                }
+              </div>
+            }
+            @if (["Pay", "Purchase", "Sale"].includes(modal())) {
+              <label
+                >{{ t("Paid") }} USD<input type="number" min="0" name="paid" [(ngModel)]="form.paid"
+              /></label>
+            }
+            @if (modal() === "Return") {
+              <label
+                >{{ t("Units") }}<input type="number" name="qty" min="1" [(ngModel)]="form.units"
+              /></label>
+            }
+            @if (["Contact", "Product", "Warehouse", "User"].includes(modal())) {
+              <label>{{ t("Name") }}<input name="name" [(ngModel)]="form.name" /></label>
+              <label
+                >{{
+                  t(
+                    modal() === "Product"
+                      ? "SKU"
+                      : modal() === "Warehouse"
+                        ? "Branch"
+                        : modal() === "User"
+                          ? "Username"
+                          : "Phone"
+                  )
+                }}<input name="detail" [(ngModel)]="form.detail"
+              /></label>
+              @if (modal() === "User" || modal() === "Contact") {
+                <label
+                  >{{ t("Type")
+                  }}<select name="kind" [(ngModel)]="form.kind">
+                    @for (
+                      k of modal() === "User"
+                        ? ["Sales", "Operations"]
+                        : admin
+                          ? ["Customer", "Supplier"]
+                          : sales
+                            ? ["Customer"]
+                            : ["Supplier"];
+                      track k
+                    ) {
+                      <option [value]="k">{{ t(k) }}</option>
+                    }
+                  </select></label
+                >
+              }
+              @if (modal() === "User") {
+                <label
+                  >{{ t("Password") }} (10+)<input name="pass" type="password" [(ngModel)]="form.password"
+                /></label>
+              }
+              @if (modal() === "Product") {
+                <label
+                  >{{ t("Category") }}<input name="kind" [(ngModel)]="form.kind" list="cats" /><datalist
+                    id="cats"
+                  >
+                    @for (k of categories.slice(1); track k) {
+                      <option [value]="k"></option>
+                    }</datalist
+                ></label>
+                @for (k of ["price", "cost", "minimum"]; track k) {
+                  <label>{{ t(k) }}<input type="number" [name]="k" [(ngModel)]="form[k]" /></label>
+                }
+              }
+            }
+            <button class="primary" [disabled]="busy()">{{ t("Confirm") }}</button>
+          </form>
+        }
+      }
+      @if (err()) {
+        <p class="error" role="alert">{{ t(err()) }}</p>
+      }
+    </section>
+  </div>
+}
+@if (toast()) {
+  <div class="toast" role="status">{{ t(toast()) }}</div>
+}

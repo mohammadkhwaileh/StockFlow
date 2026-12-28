@@ -1,0 +1,11 @@
+bin/
+obj/
+node_modules/
+*.log
+.vs/
+.env
+*.user
+*.mdf
+*.ldf
+*.local.json
+
